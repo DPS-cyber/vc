@@ -1,0 +1,27 @@
+{
+  "name": "vintage-cam",
+  "version": "2.0.0",
+  "description": "Offline-first retro film camera PWA & Capacitor Android/iOS app.",
+  "license": "Apache-2.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node scripts/serve.mjs",
+    "build:web": "node scripts/build-web.mjs",
+    "cap:add:android": "npx cap add android",
+    "cap:add:ios": "npx cap add ios",
+    "cap:sync": "npm run build:web && npx cap sync",
+    "cap:patch:android": "node scripts/patch-android.mjs",
+    "android:prep": "npm run build:web && npx cap sync android && node scripts/patch-android.mjs"
+  },
+  "dependencies": {
+    "@capacitor/camera": "^8.0.0",
+    "@capacitor/core": "^8.0.0",
+    "@capacitor/filesystem": "^8.0.0",
+    "@capacitor/share": "^8.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/android": "^8.0.0",
+    "@capacitor/cli": "^8.0.0"
+  }
+}
