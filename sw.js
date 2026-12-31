@@ -4,7 +4,7 @@
  * at domain root OR any GitHub Pages repository subpath (e.g. /vintage-cam/).
  */
 
-const CACHE_NAME = 'vintage-cam-v2.0.1';
+const CACHE_NAME = 'vintage-cam-v2.0.2';
 
 const CORE_ASSETS = [
   './',
