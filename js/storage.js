@@ -13,7 +13,7 @@ export const DEFAULT_SETTINGS = {
   aspectId: '3:4',
   dateFormat: 'ymd',
   grainLevel: 'med',
-  leakMode: 'subtle',
+  leakMode: 'off',
   borderStyle: 'none', // 'none' | 'classic'
   exposure: 0, // -1.0 to +1.0
   grid: false,

@@ -24,6 +24,7 @@ const FRAGMENT_SHADER_SRC = `
   uniform float uZoom;
   uniform float uExposure;
 
+  uniform float uLegacyFilter;
   uniform float uMono;
   uniform vec3 uGain;
   uniform vec3 uLift;
@@ -103,6 +104,45 @@ const FRAGMENT_SHADER_SRC = `
   void main() {
     vec2 uv = coverUv(vUv);
     vec3 color = texture2D(uTexture, uv).rgb;
+
+    // Exact original v1 filters: 1 = KODAK GOLD, 2 = FUJI PRO, 3 = TRI-X 400
+    if (uLegacyFilter > 0.5) {
+      color *= exp2(uExposure);
+      if (uLegacyFilter < 1.5) {
+        color *= vec3(1.1, 1.0, 0.85);
+      } else if (uLegacyFilter < 2.5) {
+        color *= vec3(0.9, 1.1, 1.0);
+      } else {
+        float g = dot(color, vec3(0.3, 0.59, 0.11));
+        color = vec3(g * 1.2);
+      }
+
+      if (uLeakIntensity > 0.001) {
+        float side = step(0.5, fract(uLeakSeed * 3.17));
+        float lx = mix(vUv.x, 1.0 - vUv.x, side);
+        float tilt = (vUv.y - fract(uLeakSeed * 7.31)) * 0.55;
+        float edgeBand = exp(-max(0.0, lx - 0.02 + tilt * 0.25) * 4.8);
+        float leakDy = (vUv.y - (0.3 + fract(uLeakSeed * 5.13) * 0.45)) * 2.1;
+        float coreBand = exp(-(leakDy * leakDy));
+        float leak = edgeBand * (0.45 + 0.55 * coreBand) * uLeakIntensity;
+        vec3 leakColor = mix(vec3(1.0, 0.36, 0.06), vec3(1.0, 0.14, 0.08), fract(uLeakSeed * 11.7));
+        color = 1.0 - (1.0 - clamp(color, 0.0, 1.0)) * (1.0 - leakColor * clamp(leak, 0.0, 0.75));
+      }
+
+      // Original v1 vignette: smoothstep(0.8, 0.4, distance(vUv, vec2(0.5)))
+      float ld = distance(vUv, vec2(0.5));
+      color *= smoothstep(0.8, 0.4, ld);
+
+      // Original v1 grain: (random(...) - 0.5) * 0.12 scaled by grain slider
+      if (uGrain > 0.001) {
+        float scale = max(1.0, min(uResolution.x, uResolution.y) / 480.0);
+        vec2 gUv = floor(gl_FragCoord.xy / scale);
+        color += (hash12(gUv + fract(uTime * 0.05) * 173.0) - 0.5) * uGrain;
+      }
+
+      gl_FragColor = vec4(clamp(color, 0.0, 1.0), 1.0);
+      return;
+    }
 
     // Lightweight 4-tap warm halation bloom (CineStill 800T / retro lens glow)
     if (uHalation > 0.005) {
@@ -216,7 +256,7 @@ function createGLPipeline(canvas) {
   const uniformNames = [
     'uTexture', 'uResolution', 'uSourceAspect', 'uCanvasAspect',
     'uTime', 'uMirror', 'uZoom', 'uExposure',
-    'uMono', 'uGain', 'uLift', 'uContrast', 'uSaturation', 'uFade',
+    'uLegacyFilter', 'uMono', 'uGain', 'uLift', 'uContrast', 'uSaturation', 'uFade',
     'uVignette', 'uGrain', 'uHalation', 'uSplitShadow', 'uSplitHighlight',
     'uLeakIntensity', 'uLeakSeed'
   ];
@@ -254,6 +294,7 @@ function drawGLFrame(pipe, source, sourceW, sourceH, outW, outH, state) {
   gl.uniform1f(uniforms.uZoom, state.zoom || 1.0);
   gl.uniform1f(uniforms.uExposure, state.exposure || 0.0);
 
+  gl.uniform1f(uniforms.uLegacyFilter, f.legacyFilter || 0.0);
   gl.uniform1f(uniforms.uMono, f.mono ? 1.0 : 0.0);
   gl.uniform3fv(uniforms.uGain, f.gain);
   gl.uniform3fv(uniforms.uLift, f.lift);
@@ -322,11 +363,12 @@ function draw2DFallback(ctx, source, sourceW, sourceH, outW, outH, state) {
   }
 
   // Soft vignette
-  if (state.film.vignette > 0) {
+  const vigStrength = state.film.legacyFilter ? 0.55 : state.film.vignette;
+  if (vigStrength > 0) {
     const r = Math.hypot(outW, outH) * 0.65;
     const vg = ctx.createRadialGradient(outW / 2, outH / 2, r * 0.35, outW / 2, outH / 2, r);
     vg.addColorStop(0, 'rgba(0,0,0,0)');
-    vg.addColorStop(1, `rgba(0,0,0,${Math.min(0.65, state.film.vignette)})`);
+    vg.addColorStop(1, `rgba(0,0,0,${Math.min(0.65, vigStrength)})`);
     ctx.fillStyle = vg;
     ctx.fillRect(0, 0, outW, outH);
   }
